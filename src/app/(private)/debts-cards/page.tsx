@@ -223,7 +223,7 @@ export default async function DebtsCardsPage() {
             const monthly = toNumber(debt.monthly_payment);
             const bonus = toNumber(debt.bonus_payment_amount);
             const paid = Math.max(0, original - remaining);
-            const progress = original <= 0 ? 0 : Math.round((paid / original) * 100);
+            const progress = original <= 0 ? 0 : debt.type === "interest_free" ? Math.round((paid / original) * 10000) / 100 : Math.round((paid / original) * 100);
             const estimatedMonthlyPower = monthly + (bonus * 2) / 12;
             const estimatedMonths = estimatedMonthlyPower > 0 ? Math.ceil(remaining / estimatedMonthlyPower) : null;
             const history = debtPayments.filter((payment) => payment.debt_id === debt.id).slice(0, 5);
@@ -237,12 +237,12 @@ export default async function DebtsCardsPage() {
                     <div className="mt-4 grid gap-3">
                       <ProgressBar percent={progress} color="bg-emerald-500" />
                       <div className="grid gap-2 text-sm font-bold text-muted sm:grid-cols-3">
-                        <span>{t.original} {formatMoney(original)}</span><span>{t.remaining} {formatMoney(remaining)}</span><span>{t.paid} {progress}%</span><span>{t.monthly} {formatMoney(monthly)}</span><span>{t.bonus} {formatMoney(bonus)}</span><span>{t.cyclePlanLeft} {formatMoney(plannedLeft)}</span>
+                        <span>{t.original} {formatMoney(original)}</span><span>{t.remaining} {formatMoney(remaining)}</span><span>{debt.type === "interest_free" ? `${t.totalPrincipalPaid} ${formatMoney(paid)} (${progress}%)` : `${t.paid} ${progress}%`}</span><span>{t.monthly} {formatMoney(monthly)}</span><span>{t.bonus} {formatMoney(bonus)}</span><span>{t.cyclePlanLeft} {formatMoney(plannedLeft)}</span>
                       </div>
                       <p className="text-sm font-semibold text-muted">{estimatedMonths ? t.aboutMonthsRemainingPrefix + " " + estimatedMonths + " " + t.aboutMonthsRemainingSuffix : t.cannotEstimateMonths} {debt.target_payoff_date ? "- " + t.target + " " + debt.target_payoff_date : ""}</p>
                     </div>
                     <div className="mt-4 rounded-2xl bg-elevated p-3">
-                      <p className="mb-2 text-xs font-black uppercase tracking-normal text-muted">{t.paymentHistory}</p>
+                      <p className="mb-2 text-xs font-black uppercase tracking-normal text-muted">{t.recentDebtPayments}</p>
                       {history.length === 0 ? <p className="text-sm font-bold text-muted">{t.noPayments}</p> : null}
                       <div className="grid gap-2">{history.map((payment) => <p key={payment.id} className="flex items-center justify-between gap-3 text-sm font-bold text-ink"><span>{payment.paid_date}</span><span>{formatMoney(payment.amount)}</span></p>)}</div>
                     </div>
