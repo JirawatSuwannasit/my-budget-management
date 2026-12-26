@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveDebt, type DebtCardActionState } from "@/app/(private)/debts-cards/actions";
 import { dictionaries, type Locale } from "@/lib/i18n/dictionaries";
 
@@ -10,6 +10,7 @@ export type DebtFormValue = {
   type?: "personal_loan" | "interest_free" | "installment" | "credit_card_debt" | "other";
   original_amount?: number | string;
   remaining_balance?: number | string;
+  opening_paid_amount?: number | string;
   interest_rate?: number | string;
   monthly_payment?: number | string;
   bonus_payment_amount?: number | string | null;
@@ -24,6 +25,7 @@ const debtTypes: Array<NonNullable<DebtFormValue["type"]>> = ["interest_free", "
 
 export function DebtForm({ debt, compact = false, locale }: { debt?: DebtFormValue; compact?: boolean; locale: Locale }) {
   const [state, formAction, isPending] = useActionState(saveDebt, initialState);
+  const [type, setType] = useState<NonNullable<DebtFormValue["type"]>>(debt?.type ?? "interest_free");
   const defaultDebt = !debt;
   const t = dictionaries[locale].debtsCards;
   const common = dictionaries[locale].common;
@@ -43,7 +45,7 @@ export function DebtForm({ debt, compact = false, locale }: { debt?: DebtFormVal
         </label>
         <label className="grid gap-2 text-sm font-black text-ink">
           {t.form.debtType}
-          <select name="type" defaultValue={debt?.type ?? "interest_free"} className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface">
+          <select name="type" value={type} onChange={(event) => setType(event.target.value as NonNullable<DebtFormValue["type"]>)} className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface">
             {offeredTypes.map((type) => <option key={type} value={type}>{t.debtTypes[type]}</option>)}
           </select>
         </label>
@@ -56,9 +58,21 @@ export function DebtForm({ debt, compact = false, locale }: { debt?: DebtFormVal
         </label>
         <label className="grid gap-2 text-sm font-black text-ink">
           {t.form.remainingBalance}
-          <input name="remaining_balance" type="number" min="0" step="0.01" defaultValue={debt?.remaining_balance ?? (defaultDebt ? 500000 : "")} required className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface" />
+          {type === "interest_free" ? (
+            <span className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold text-muted">{t.form.remainingBalanceAutomatic}</span>
+          ) : (
+            <input name="remaining_balance" type="number" min="0" step="0.01" defaultValue={debt?.remaining_balance ?? (defaultDebt ? 500000 : "")} required className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface" />
+          )}
         </label>
       </div>
+
+      {type === "interest_free" ? (
+        <label className="grid gap-2 text-sm font-black text-ink">
+          {t.form.openingPaidAmount}
+          <input name="opening_paid_amount" type="number" min="0" step="0.01" defaultValue={debt?.opening_paid_amount ?? 0} required className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface" />
+          <span className="text-xs font-semibold text-muted">{t.form.openingPaidHint}</span>
+        </label>
+      ) : null}
 
       <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-3"}>
         <label className="grid gap-2 text-sm font-black text-ink">
