@@ -22,6 +22,7 @@ type DebtRow = {
   type: "personal_loan" | "interest_free" | "installment" | "credit_card_debt" | "other";
   original_amount: number | string;
   remaining_balance: number | string;
+  opening_paid_amount: number | string;
   interest_rate: number | string;
   monthly_payment: number | string;
   bonus_payment_amount: number | string | null;
@@ -121,7 +122,7 @@ export default async function DebtsCardsPage() {
   const [profileResult, accountsResult, debtsResult, debtPaymentsResult, cardsResult, cardTransactionsResult, cardPaymentsResult, categoriesResult, appSettingsResult] = await Promise.all([
     user ? supabase.from("profiles").select("locale").eq("user_id", user.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("accounts").select("id,name,type,active").order("active", { ascending: false }).order("name"),
-    supabase.from("debts").select("id,name,type,original_amount,remaining_balance,interest_rate,monthly_payment,bonus_payment_amount,target_payoff_date,card_id,installment_months,active,paused").order("active", { ascending: false }).order("name"),
+    supabase.from("debts").select("id,name,type,original_amount,remaining_balance,opening_paid_amount,interest_rate,monthly_payment,bonus_payment_amount,target_payoff_date,card_id,installment_months,active,paused").order("active", { ascending: false }).order("name"),
     supabase.from("debt_payments").select("id,debt_id,account_id,amount,paid_date,source,notes,created_at").order("paid_date", { ascending: false }).limit(80),
     supabase.from("credit_cards").select("id,name,billing_cut_day,payment_due_day,active").order("active", { ascending: false }).order("name"),
     supabase.from("card_transactions").select("id,card_id,amount,transaction_date,notes").order("transaction_date", { ascending: false }).limit(120),
@@ -220,6 +221,7 @@ export default async function DebtsCardsPage() {
           {genericDebts.map((debt) => {
             const original = toNumber(debt.original_amount);
             const remaining = toNumber(debt.remaining_balance);
+            const openingPaid = debt.type === "interest_free" ? toNumber(debt.opening_paid_amount) : 0;
             const monthly = toNumber(debt.monthly_payment);
             const bonus = toNumber(debt.bonus_payment_amount);
             const paid = Math.max(0, original - remaining);
@@ -239,6 +241,7 @@ export default async function DebtsCardsPage() {
                       <div className="grid gap-2 text-sm font-bold text-muted sm:grid-cols-3">
                         <span>{t.original} {formatMoney(original)}</span><span>{t.remaining} {formatMoney(remaining)}</span><span>{debt.type === "interest_free" ? `${t.totalPrincipalPaid} ${formatMoney(paid)} (${progress}%)` : `${t.paid} ${progress}%`}</span><span>{t.monthly} {formatMoney(monthly)}</span><span>{t.bonus} {formatMoney(bonus)}</span><span>{t.cyclePlanLeft} {formatMoney(plannedLeft)}</span>
                       </div>
+                      {openingPaid > 0 ? <p className="text-sm font-semibold text-muted">{t.openingPaid} {formatMoney(openingPaid)}</p> : null}
                       <p className="text-sm font-semibold text-muted">{estimatedMonths ? t.aboutMonthsRemainingPrefix + " " + estimatedMonths + " " + t.aboutMonthsRemainingSuffix : t.cannotEstimateMonths} {debt.target_payoff_date ? "- " + t.target + " " + debt.target_payoff_date : ""}</p>
                     </div>
                     <div className="mt-4 rounded-2xl bg-elevated p-3">
