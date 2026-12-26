@@ -10,6 +10,7 @@ export type DebtFormValue = {
   type?: "personal_loan" | "interest_free" | "installment" | "credit_card_debt" | "other";
   original_amount?: number | string;
   remaining_balance?: number | string;
+  opening_paid_amount?: number | string;
   interest_rate?: number | string;
   monthly_payment?: number | string;
   bonus_payment_amount?: number | string | null;
@@ -64,6 +65,14 @@ export function DebtForm({ debt, compact = false, locale }: { debt?: DebtFormVal
           )}
         </label>
       </div>
+
+      {type === "interest_free" ? (
+        <label className="grid gap-2 text-sm font-black text-ink">
+          {t.form.openingPaidAmount}
+          <input name="opening_paid_amount" type="number" min="0" step="0.01" defaultValue={debt?.opening_paid_amount ?? 0} required className="rounded-2xl border border-line bg-elevated px-4 py-3 text-sm font-semibold outline-none transition focus:border-primary/60 focus:bg-surface" />
+          <span className="text-xs font-semibold text-muted">{t.form.openingPaidHint}</span>
+        </label>
+      ) : null}
 
       <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-3"}>
         <label className="grid gap-2 text-sm font-black text-ink">
