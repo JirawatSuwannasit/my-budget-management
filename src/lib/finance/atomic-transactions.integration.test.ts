@@ -103,6 +103,95 @@ describe.skipIf(!enabled)("atomic finance RPCs (local Supabase)", () => {
     expect(Number(remaining.data!.remaining_balance)).toBe(300);
   });
 
+  it("keeps interest-free balances derived from the full payment history, including edits and deletes", async () => {
+    const account = await admin.from("accounts").update({ balance: 1000 }).eq("id", sourceId);
+    expect(account.error).toBeNull();
+    const debt = await client.from("debts").insert({
+      user_id: userId, name: "Ledger-derived debt", type: "interest_free",
+      original_amount: 500, remaining_balance: 400, monthly_payment: 100
+    }).select("id,remaining_balance").single();
+    if (debt.error) throw debt.error;
+    const debtId = debt.data.id;
+    expect(Number(debt.data.remaining_balance)).toBe(500);
+    const assertBalance = async (expected: number, expectedPaid: number) => {
+      const [remaining, payments] = await Promise.all([
+        client.from("debts").select("remaining_balance").eq("id", debtId).single(),
+        client.from("debt_payments").select("amount").eq("debt_id", debtId)
+      ]);
+      expect(remaining.error).toBeNull();
+      expect(payments.error).toBeNull();
+      expect(Number(remaining.data!.remaining_balance)).toBe(expected);
+      expect(Math.round(payments.data!.reduce((sum, row) => sum + Number(row.amount), 0) * 100)).toBe(Math.round(expectedPaid * 100));
+    };
+    const args = { p_type: "debt_payment", ...base(), p_related_entity_id: debtId, p_debt_id: debtId };
+    const results = await Promise.all([
+      client.rpc("create_finance_transaction", args),
+      client.rpc("create_finance_transaction", { ...args, p_amount: 50.25 })
+    ]);
+    expect(results.every((result) => result.error === null)).toBe(true);
+    await assertBalance(349.75, 150.25);
+
+    // Old clients and stale settings forms must not overwrite the derived balance.
+    const stale = await client.from("debts").update({ remaining_balance: 123, monthly_payment: 40, paused: true }).eq("id", debtId);
+    expect(stale.error).toBeNull();
+    await assertBalance(349.75, 150.25);
+    const resume = await client.from("debts").update({ paused: false }).eq("id", debtId);
+    expect(resume.error).toBeNull();
+    await assertBalance(349.75, 150.25);
+
+    const firstId = results[0].data.transaction_id;
+    const updated = await client.rpc("update_finance_transaction", {
+      p_transaction_id: firstId, ...args, p_amount: 75
+    });
+    expect(updated.error).toBeNull();
+    await assertBalance(374.75, 125.25);
+    const deleted = await client.rpc("delete_finance_transaction", { p_transaction_id: results[1].data.transaction_id });
+    expect(deleted.error).toBeNull();
+    await assertBalance(425, 75);
+    const corrected = await client.from("debts").update({ original_amount: 550 }).eq("id", debtId);
+    expect(corrected.error).toBeNull();
+    await assertBalance(475, 75);
+    const cash = await admin.from("accounts").select("balance").eq("id", sourceId).single();
+    expect(Number(cash.data!.balance)).toBe(925);
+    const removeLast = await client.rpc("delete_finance_transaction", { p_transaction_id: firstId });
+    expect(removeLast.error).toBeNull();
+    await assertBalance(550, 0);
+  });
+
+  it("reconciles direct interest-free ledger changes for both old and new debts", async () => {
+    const created = await client.from("debts").insert([
+      { user_id: userId, name: "Ledger A", type: "interest_free", original_amount: 100, remaining_balance: 100 },
+      { user_id: userId, name: "Ledger B", type: "interest_free", original_amount: 200, remaining_balance: 200 }
+    ]).select("id,name");
+    if (created.error) throw created.error;
+    const a = created.data.find((row) => row.name === "Ledger A")!.id;
+    const b = created.data.find((row) => row.name === "Ledger B")!.id;
+    const readBalances = async () => {
+      const result = await client.from("debts").select("id,remaining_balance").in("id", [a, b]);
+      expect(result.error).toBeNull();
+      return [a, b].map((id) => Number(result.data!.find((row) => row.id === id)!.remaining_balance));
+    };
+    const pay = (amount: number) => client.from("debt_payments").insert({
+      user_id: userId, debt_id: a, amount, paid_date: "2026-07-29", source: "manual"
+    }).select("id").single();
+    const [first, second] = await Promise.all([pay(30), pay(20)]);
+    expect(first.error).toBeNull();
+    expect(second.error).toBeNull();
+    expect(await readBalances()).toEqual([50, 200]);
+    const transfer = await client.from("debt_payments").update({ debt_id: b, amount: 40 }).eq("id", first.data!.id);
+    expect(transfer.error).toBeNull();
+    expect(await readBalances()).toEqual([80, 160]);
+    const deleteB = await client.from("debt_payments").delete().eq("id", first.data!.id);
+    expect(deleteB.error).toBeNull();
+    expect(await readBalances()).toEqual([80, 200]);
+    const overpayment = await client.from("debt_payments").update({ amount: 120 }).eq("id", second.data!.id);
+    expect(overpayment.error).toBeNull();
+    expect(await readBalances()).toEqual([0, 200]);
+    const deleteA = await client.from("debt_payments").delete().eq("id", second.data!.id);
+    expect(deleteA.error).toBeNull();
+    expect(await readBalances()).toEqual([100, 200]);
+  });
+
   it("materializes an account subscription once per cycle under concurrent retries", async () => {
     await admin.from("accounts").update({ balance: 1000 }).eq("id", sourceId);
     const subscription = await admin.from("subscriptions").insert({
