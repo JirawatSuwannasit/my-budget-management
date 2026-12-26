@@ -74,6 +74,9 @@ function revalidateDebtCardViews() {
   revalidatePath("/debts-cards");
   revalidatePath("/dashboard");
   revalidatePath("/transactions");
+  revalidatePath("/upcoming");
+  revalidatePath("/planning");
+  revalidatePath("/reports");
 }
 
 export async function saveDebt(_previousState: DebtCardActionState, formData: FormData): Promise<DebtCardActionState> {
@@ -84,7 +87,8 @@ export async function saveDebt(_previousState: DebtCardActionState, formData: Fo
     const name = textValue(formData, "name");
     const type = parseDebtType(formData.get("type"), messages);
     const originalAmount = parseAmount(formData.get("original_amount"), messages);
-    const remainingBalance = parseAmount(formData.get("remaining_balance"), messages);
+    // Interest-free debt balances are derived by the database from the full ledger.
+    const remainingBalance = type === "interest_free" ? originalAmount : parseAmount(formData.get("remaining_balance"), messages);
     const interestRate = parseAmount(formData.get("interest_rate"), messages);
     const monthlyPayment = parseAmount(formData.get("monthly_payment"), messages);
     const bonusPaymentAmount = parseAmount(formData.get("bonus_payment_amount"), messages);
