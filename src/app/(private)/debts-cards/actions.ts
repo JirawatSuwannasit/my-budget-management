@@ -88,7 +88,9 @@ export async function saveDebt(_previousState: DebtCardActionState, formData: Fo
     const type = parseDebtType(formData.get("type"), messages);
     const originalAmount = parseAmount(formData.get("original_amount"), messages);
     // Interest-free debt balances are derived by the database from the full ledger.
-    const remainingBalance = type === "interest_free" ? originalAmount : parseAmount(formData.get("remaining_balance"), messages);
+    const openingPaid = type === "interest_free" ? parseAmount(formData.get("opening_paid_amount"), messages) : 0;
+    if (openingPaid > originalAmount) throw new Error(messages.openingPaidExceedsPrincipal);
+    const remainingBalance = type === "interest_free" ? originalAmount - openingPaid : parseAmount(formData.get("remaining_balance"), messages);
     const interestRate = parseAmount(formData.get("interest_rate"), messages);
     const monthlyPayment = parseAmount(formData.get("monthly_payment"), messages);
     const bonusPaymentAmount = parseAmount(formData.get("bonus_payment_amount"), messages);
@@ -103,6 +105,7 @@ export async function saveDebt(_previousState: DebtCardActionState, formData: Fo
       type,
       original_amount: originalAmount,
       remaining_balance: remainingBalance,
+      opening_paid_amount: openingPaid,
       interest_rate: interestRate,
       monthly_payment: monthlyPayment,
       bonus_payment_amount: bonusPaymentAmount,
