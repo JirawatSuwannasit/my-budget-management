@@ -158,6 +158,25 @@ describe.skipIf(!enabled)("atomic finance RPCs (local Supabase)", () => {
     await assertBalance(550, 0);
   });
 
+  it("preserves explicit opening repayments separately from payment history and cash", async () => {
+    const before = await client.from("accounts").select("balance").eq("id", sourceId).single();
+    const debt = await client.from("debts").insert({
+      user_id: userId, name: "Already partly repaid", type: "interest_free",
+      original_amount: 500, opening_paid_amount: 200, remaining_balance: 1
+    }).select("id,remaining_balance").single();
+    if (debt.error) throw debt.error;
+    expect(Number(debt.data.remaining_balance)).toBe(300);
+    const history = await client.from("debt_payments").select("id", { count: "exact", head: true }).eq("debt_id", debt.data.id);
+    expect(history.count).toBe(0);
+    const change = await client.from("debts").update({ opening_paid_amount: 250 }).eq("id", debt.data.id).select("remaining_balance").single();
+    expect(change.error).toBeNull();
+    expect(Number(change.data!.remaining_balance)).toBe(250);
+    const bad = await client.from("debts").update({ opening_paid_amount: 501 }).eq("id", debt.data.id);
+    expect(bad.error?.message).toContain("DEBT_OPENING_PAID_EXCEEDS_PRINCIPAL");
+    const after = await client.from("accounts").select("balance").eq("id", sourceId).single();
+    expect(after.data!.balance).toBe(before.data!.balance);
+  });
+
   it("reconciles direct interest-free ledger changes for both old and new debts", async () => {
     const created = await client.from("debts").insert([
       { user_id: userId, name: "Ledger A", type: "interest_free", original_amount: 100, remaining_balance: 100 },
